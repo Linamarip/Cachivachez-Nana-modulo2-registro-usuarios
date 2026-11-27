@@ -9,21 +9,35 @@ app.use(cors());
 app.use(express.json()); 
 app.use(express.urlencoded({ extended: true })); 
 
-// Conexión a tu base de datos de XAMPP
-const db = mysql.createConnection({
+// Conexión a tu base de datos de XAMPP con Connection Pool (evita caídas por inactividad o ECONNRESET)
+const db = mysql.createPool({
     host: 'localhost',
     user: 'root',
     password: '', 
     database: 'cachivachez_nana_db',
-    port: 3306
+    port: 3306,
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000
 });
 
-db.connect((err) => {
+db.getConnection((err, connection) => {
     if (err) {
         console.error('❌ Error conectando a MySQL:', err);
         return;
     }
-    console.log('¡Conexión exitosa a MySQL de XAMPP desde JavaScript!');
+    console.log('¡Conexión exitosa a MySQL de XAMPP desde JavaScript con Connection Pool!');
+    connection.release();
+});
+
+// Manejo global de excepciones para evitar cierres inesperados
+process.on('uncaughtException', (err) => {
+    console.error('⚠️ Excepción no capturada en el servidor (capturada para evitar caída):', err);
+});
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('⚠️ Promesa rechazada no manejada:', reason);
 });
 
 // ==========================================
