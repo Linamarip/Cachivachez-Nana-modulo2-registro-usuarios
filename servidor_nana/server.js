@@ -40,8 +40,35 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('⚠️ Promesa rechazada no manejada:', reason);
 });
 
+// Función de validación de mayoría de edad (18+ años)
+function calcularEdad(fechaNacimientoInput) {
+    if (!fechaNacimientoInput) return null;
+    let anio, mes, dia;
+    if (fechaNacimientoInput instanceof Date) {
+        anio = fechaNacimientoInput.getFullYear();
+        mes = fechaNacimientoInput.getMonth();
+        dia = fechaNacimientoInput.getDate();
+    } else {
+        const str = String(fechaNacimientoInput).split('T')[0];
+        const partes = str.split('-');
+        if (partes.length < 3) return null;
+        anio = parseInt(partes[0], 10);
+        mes = parseInt(partes[1], 10) - 1;
+        dia = parseInt(partes[2], 10);
+    }
+    if (isNaN(anio) || anio < 1900) return null; // Ignorar fechas no válidas
+
+    const hoy = new Date();
+    let edad = hoy.getFullYear() - anio;
+    const diffMes = hoy.getMonth() - mes;
+    if (diffMes < 0 || (diffMes === 0 && hoy.getDate() < dia)) {
+        edad--;
+    }
+    return edad;
+}
+
 // ==========================================
-// RUTA 1: LOGIN (Inicio de Sesión)
+// RUTA 1: LOGIN (Inicio de Sesión con Validación de Mayoría de Edad)
 // ==========================================
 app.post('/servidor_nana/login', (req, res) => {
     const { emailUsuario, contraseniaUsuario } = req.body;
@@ -50,6 +77,18 @@ app.post('/servidor_nana/login', (req, res) => {
         if (err) return res.status(500).json({ error: err.message });
         if (results.length > 0) {
             const user = results[0];
+
+            // Restricción a menores de edad: solo mayores de 18 años
+            if (user.fecha_nacimiento) {
+                const edad = calcularEdad(user.fecha_nacimiento);
+                if (edad !== null && edad < 18) {
+                    return res.status(403).json({ 
+                        mensaje: `Acceso restringido: Esta plataforma es exclusiva para mayores de 18 años. (Edad registrada: ${edad} años).`,
+                        esMenorDeEdad: true
+                    });
+                }
+            }
+
             res.json({ 
                 mensaje: 'Login exitoso', 
                 idUsuario: user.id || user.id_usuario,
@@ -62,7 +101,8 @@ app.post('/servidor_nana/login', (req, res) => {
                     celular: user.celular,
                     direccion: user.direccion,
                     ciudad: user.ciudad,
-                    departamento: user.departamento
+                    departamento: user.departamento,
+                    fecha_nacimiento: user.fecha_nacimiento
                 }
             });
         } else {
@@ -72,7 +112,42 @@ app.post('/servidor_nana/login', (req, res) => {
 });
 
 // ==========================================
-// RUTA 2: REGISTRO DE USUARIOS (CRUD: Inserción)
+// RUTA: RECUPERACIÓN / RESTABLECIMIENTO DE CONTRASEÑA
+// ==========================================
+app.post('/servidor_nana/recuperar-contrasenia', (req, res) => {
+    const { email, nuevaContrasenia, cedula } = req.body;
+    
+    if (!email || !nuevaContrasenia) {
+        return res.status(400).json({ error: 'El correo electrónico y la nueva contraseña son requeridos.' });
+    }
+
+    let sqlConsulta = 'SELECT id, nombre, apellido, email, cedula FROM usuarios WHERE email = ?';
+    let params = [email.trim()];
+    if (cedula && cedula.trim()) {
+        sqlConsulta += ' AND cedula = ?';
+        params.push(cedula.trim());
+    }
+
+    db.query(sqlConsulta, params, (err, results) => {
+        if (err) return res.status(500).json({ error: err.message });
+        if (results.length === 0) {
+            return res.status(404).json({ error: 'No se encontró ningún usuario registrado con los datos suministrados.' });
+        }
+
+        const usuario = results[0];
+        const sqlUpdate = 'UPDATE usuarios SET contrasenia = ? WHERE id = ?';
+        db.query(sqlUpdate, [nuevaContrasenia, usuario.id], (updErr) => {
+            if (updErr) return res.status(500).json({ error: updErr.message });
+            res.json({ 
+                mensaje: `¡Contraseña de ${usuario.nombre || 'usuario'} restablecida exitosamente! Ya puedes iniciar sesión con tu nueva contraseña.`,
+                email: usuario.email
+            });
+        });
+    });
+});
+
+// ==========================================
+// RUTA 2: REGISTRO DE USUARIOS (CRUD: Inserción con Restricción a Menores de Edad)
 // ==========================================
 app.post('/servidor_nana/registro', (req, res) => {
     const datos = req.body;
@@ -87,6 +162,18 @@ app.post('/servidor_nana/registro', (req, res) => {
     const ciudad = datos.ciudad;
     const departamento = datos.departamento;
     const contrasenia = datos.contrasenia || datos.contrasena || datos.password || '123456';
+
+    // Validación estricta de mayoría de edad (18+ años)
+    if (!fechaNacimiento) {
+        return res.status(400).json({ error: 'La fecha de nacimiento es requerida para validar la mayoría de edad.' });
+    }
+
+    const edad = calcularEdad(fechaNacimiento);
+    if (edad !== null && edad < 18) {
+        return res.status(400).json({ 
+            error: `Registro denegado: El acceso a Cachivaches NANA es exclusivo para mayores de 18 años. (Tienes ${edad} años).` 
+        });
+    }
 
     const sql = `INSERT INTO usuarios 
     (nombre, apellido, cedula, fecha_nacimiento, email, celular, direccion, ciudad, departamento, contrasenia) 

@@ -1,18 +1,37 @@
 <template>
   <div class="w-full bg-[#c8d695] px-4 pb-12">
     <!-- Título del Módulo -->
-    <h2 class="text-3xl font-bold mb-6 text-gray-800 text-left">Registro</h2>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+      <h2 class="text-3xl font-bold text-gray-800 text-left">Registro</h2>
+      <span class="bg-purple-900 text-white text-xs font-black px-3.5 py-1.5 rounded-full uppercase tracking-wider shadow-sm flex items-center gap-1.5 w-fit">
+        <span>🔞</span> Exclusivo para Mayores de 18 Años
+      </span>
+    </div>
+
+    <!-- Aviso Legal de Restricción de Edad -->
+    <div class="mb-5 p-3.5 bg-white/90 border-2 border-purple-300 rounded-2xl text-purple-950 text-xs font-bold flex items-center justify-between gap-3 shadow-md text-left">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">⚠️</span>
+        <div>
+          <p class="font-black text-sm text-purple-900">Restricción de Acceso a Menores de Edad</p>
+          <p class="text-gray-700 font-medium">De acuerdo a la normativa comercial, esta tienda y su registro están habilitados exclusivamente para personas con 18 años cumplidos o más.</p>
+        </div>
+      </div>
+      <span class="bg-red-100 text-red-800 text-[10px] font-black px-3 py-1 rounded-full uppercase shrink-0 border border-red-200">
+        +18 Requerido
+      </span>
+    </div>
     
     <!-- Mensajes de Estado Dinámicos -->
-    <div v-if="mensajeExito" class="mb-4 p-3 bg-green-100 text-green-700 rounded-lg text-sm font-semibold">
+    <div v-if="mensajeExito" class="mb-4 p-3.5 bg-green-100 border border-green-300 text-green-800 rounded-xl text-sm font-semibold text-left">
       {{ mensajeExito }}
     </div>
-    <div v-if="mensajeError" class="mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm font-semibold">
+    <div v-if="mensajeError" class="mb-4 p-3.5 bg-red-100 border border-red-300 text-red-800 rounded-xl text-sm font-semibold text-left">
       {{ mensajeError }}
     </div>
 
     <!-- Formulario estructurado en Grid -->
-    <form @submit.prevent="manejarRegistro" autocomplete="off" class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-4">
+    <form @submit.prevent="manejarRegistro" autocomplete="off" class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-4 text-left">
       
       <!-- COLUMNA IZQUIERDA -->
       <div class="flex flex-col gap-4">
@@ -50,13 +69,24 @@
         </div>
 
         <div class="flex flex-col gap-1">
-          <label class="font-semibold text-gray-700">Fecha de nacimiento</label>
+          <div class="flex items-center justify-between">
+            <label class="font-semibold text-gray-700">Fecha de nacimiento</label>
+            <span class="text-[10px] font-bold text-purple-900 bg-purple-100 px-2 py-0.5 rounded-full">
+              🔞 Requisito: +18 años
+            </span>
+          </div>
           <input 
             v-model="formulario.fechaNacimiento"
             type="date" 
+            :max="fechaMaximaMayorEdad"
+            @input="validarEdadEnVivo"
+            @change="validarEdadEnVivo"
             required
-            class="bg-[#8fa15b] text-white rounded-lg p-3 outline-none border border-transparent focus:border-white shadow-inner w-full" 
+            class="bg-[#8fa15b] text-white rounded-lg p-3 outline-none border border-transparent focus:border-white shadow-inner w-full font-medium" 
           />
+          <p v-if="errorEdad" class="text-xs text-red-700 font-bold mt-1 bg-red-100 p-2 rounded-lg border border-red-300">
+            ⛔ {{ errorEdad }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1">
@@ -128,14 +158,17 @@
         </div>
       </div>
 
-      <!-- BOTÓN INFERIOR -->
+      <!-- BOTÓN INFERIOR CON VALIDACIÓN DE EDAD -->
       <div class="md:col-span-2 flex flex-col items-center mt-6">
         <button 
           type="submit" 
-          class="bg-[#6b4e8b] hover:bg-[#5a3f75] text-white font-bold py-3 px-16 rounded-lg shadow-lg transition-all active:scale-95 text-lg cursor-pointer"
+          :disabled="Boolean(errorEdad)"
+          :class="errorEdad ? 'opacity-50 cursor-not-allowed bg-gray-500' : 'bg-[#6b4e8b] hover:bg-[#5a3f75] cursor-pointer shadow-lg active:scale-95'"
+          class="text-white font-bold py-3.5 px-16 rounded-xl transition-all text-lg flex items-center gap-2"
         >
-          Registro
+          <span>🔞</span> Completar Registro (+18)
         </button>
+        <p class="text-xs text-gray-600 mt-2 font-medium">Al registrarte certificas que tienes 18 años cumplidos o más.</p>
       </div>
     </form>
 
@@ -176,7 +209,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 
 const formulario = ref({
   nombre: '', apellido: '', cedula: '', fechaNacimiento: '',
@@ -186,7 +219,44 @@ const formulario = ref({
 
 const mensajeExito = ref('');
 const mensajeError = ref('');
+const errorEdad = ref('');
 const listaUsuarios = ref([]);
+
+// Fecha máxima para asegurar que el usuario tenga al menos 18 años hoy
+const fechaMaximaMayorEdad = computed(() => {
+  const hoy = new Date();
+  const fecha = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate());
+  return fecha.toISOString().split('T')[0];
+});
+
+// Función de cálculo de edad precisa
+const calcularEdad = (fechaNacimientoStr) => {
+  if (!fechaNacimientoStr) return 0;
+  const partes = String(fechaNacimientoStr).split('T')[0].split('-');
+  if (partes.length < 3) return 0;
+  const anio = parseInt(partes[0], 10);
+  const mes = parseInt(partes[1], 10) - 1;
+  const dia = parseInt(partes[2], 10);
+  if (isNaN(anio) || anio < 1900) return 0;
+
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - anio;
+  const diffMes = hoy.getMonth() - mes;
+  if (diffMes < 0 || (diffMes === 0 && hoy.getDate() < dia)) {
+    edad--;
+  }
+  return edad;
+};
+
+// Validación reactiva de mayoría de edad en vivo
+const validarEdadEnVivo = () => {
+  errorEdad.value = '';
+  if (!formulario.value.fechaNacimiento) return;
+  const edad = calcularEdad(formulario.value.fechaNacimiento);
+  if (edad < 18) {
+    errorEdad.value = `Tienes ${edad} años. Por disposiciones legales y políticas de la tienda, el registro está restringido exclusivamente a mayores de 18 años.`;
+  }
+};
 
 // Obtener usuarios de MySQL (Consulta CRUD)
 const obtenerUsuarios = async () => {
@@ -217,13 +287,21 @@ const eliminarUsuario = async (id) => {
   }
 };
 
-// Insertar datos de registro (Inserción CRUD)
+// Insertar datos de registro (Inserción CRUD con validación de mayoría de edad)
 const manejarRegistro = async () => {
   mensajeExito.value = '';
   mensajeError.value = '';
 
   if (!formulario.value.fechaNacimiento) {
     mensajeError.value = "Por favor, seleccione su fecha de nacimiento.";
+    return;
+  }
+
+  // Validación estricta de mayoría de edad
+  validarEdadEnVivo();
+  if (errorEdad.value) {
+    mensajeError.value = errorEdad.value;
+    alert("⛔ Acceso Denegado: Solo se permite el registro a personas mayores de 18 años.");
     return;
   }
 
@@ -252,9 +330,12 @@ const manejarRegistro = async () => {
         localStorage.setItem('usuarioDepartamento', formulario.value.departamento);
       }
       Object.keys(formulario.value).forEach(key => formulario.value[key] = '');
+      errorEdad.value = '';
       obtenerUsuarios();
     } else {
-      mensajeError.value = "Hubo un problema al procesar el registro en el servidor.";
+      const err = await respuesta.json();
+      mensajeError.value = err.error || "Hubo un problema al procesar el registro en el servidor.";
+      alert(err.error || "Error en el registro.");
     }
   } catch (error) {
     console.error("Error de red:", error);

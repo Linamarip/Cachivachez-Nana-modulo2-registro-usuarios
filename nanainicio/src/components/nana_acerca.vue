@@ -82,9 +82,18 @@
               @click="filtrarPorMarca(marca.nombre)"
               class="p-4 rounded-2xl border border-gray-100 bg-gray-50 hover:bg-white hover:border-[#6b4e8b] hover:shadow-md transition-all cursor-pointer flex flex-col items-center text-center group"
             >
-              <span class="text-3xl mb-2 group-hover:scale-110 transition-transform">{{ marca.icono }}</span>
+              <!-- Contenedor del Logo Oficial Proporcional al Espacio Actual -->
+              <div class="w-24 h-16 sm:w-28 sm:h-16 flex items-center justify-center mb-2.5 p-2 bg-white rounded-2xl shadow-xs border border-gray-100 group-hover:scale-105 group-hover:shadow-md transition-all overflow-hidden">
+                <img 
+                  v-if="obtenerLogoMarca(marca.nombre)" 
+                  :src="obtenerLogoMarca(marca.nombre)" 
+                  :alt="'Logo ' + marca.nombre" 
+                  class="max-h-full max-w-full object-contain"
+                />
+                <span v-else class="text-3xl">{{ marca.icono }}</span>
+              </div>
               <h5 class="font-black text-gray-800 text-sm group-hover:text-[#6b4e8b]">{{ marca.nombre }}</h5>
-              <p class="text-[11px] text-gray-500 mt-1">{{ marca.descripcion }}</p>
+              <p class="text-[11px] text-gray-500 mt-1 leading-snug">{{ marca.descripcion }}</p>
             </div>
           </div>
         </div>
@@ -161,6 +170,8 @@
 </template>
 
 <script setup>
+import { obtenerLogoMarca } from '../utils/imagenes.js';
+
 const emit = defineEmits(['irAProductos', 'seleccionarMarca']);
 
 const marcas = [

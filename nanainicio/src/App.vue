@@ -22,6 +22,72 @@ const mensajeError = ref('');
 const correoUsuarioActivo = ref('');
 const nombreUsuarioActivo = ref('');
 
+// Control de Recuperación de Contraseña
+const mostrarModalRecuperarClave = ref(false);
+const recuperarEmail = ref('');
+const recuperarCedula = ref('');
+const nuevaContrasenia = ref('');
+const confirmarNuevaContrasenia = ref('');
+const mensajeErrorRecuperacion = ref('');
+const mensajeExitoRecuperacion = ref('');
+const cargandoRecuperacion = ref(false);
+
+const abrirModalRecuperarClave = () => {
+  recuperarEmail.value = email.value || '';
+  recuperarCedula.value = '';
+  nuevaContrasenia.value = '';
+  confirmarNuevaContrasenia.value = '';
+  mensajeErrorRecuperacion.value = '';
+  mensajeExitoRecuperacion.value = '';
+  mostrarModalRecuperarClave.value = true;
+};
+
+const ejecutarRecuperacionContrasenia = async () => {
+  mensajeErrorRecuperacion.value = '';
+  mensajeExitoRecuperacion.value = '';
+
+  if (!recuperarEmail.value.trim() || !nuevaContrasenia.value) {
+    mensajeErrorRecuperacion.value = 'Por favor ingresa tu correo y la nueva contraseña.';
+    return;
+  }
+
+  if (nuevaContrasenia.value !== confirmarNuevaContrasenia.value) {
+    mensajeErrorRecuperacion.value = 'Las contraseñas no coinciden. Por favor verifícalas.';
+    return;
+  }
+
+  cargandoRecuperacion.value = true;
+  try {
+    const res = await fetch('http://localhost:8080/servidor_nana/recuperar-contrasenia', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: recuperarEmail.value.trim(),
+        cedula: recuperarCedula.value.trim(),
+        nuevaContrasenia: nuevaContrasenia.value
+      })
+    });
+
+    const data = await res.json();
+    if (res.ok) {
+      mensajeExitoRecuperacion.value = data.mensaje || '¡Contraseña restablecida exitosamente!';
+      alert(`🎉 ${mensajeExitoRecuperacion.value}`);
+      email.value = recuperarEmail.value.trim();
+      contrasenia.value = '';
+      setTimeout(() => {
+        mostrarModalRecuperarClave.value = false;
+      }, 1500);
+    } else {
+      mensajeErrorRecuperacion.value = data.error || 'No se pudo recuperar la contraseña.';
+    }
+  } catch (err) {
+    console.error('Error recuperando contraseña:', err);
+    mensajeErrorRecuperacion.value = 'Error al contactar con el servidor backend.';
+  } finally {
+    cargandoRecuperacion.value = false;
+  }
+};
+
 // Control de Acceso Exclusivo al Panel de Administrador
 const esAdminAutenticado = ref(false);
 const mostrarModalClaveAdmin = ref(false);
@@ -173,7 +239,13 @@ const manejarInicioSesion = async () => {
 
       pantallaActual.value = 'productos';
     } else {
-      mensajeError.value = 'Credenciales inválidas. Verifique su correo o realice el Registro.';
+      const datosError = await respuesta.json().catch(() => ({}));
+      if (respuesta.status === 403 || datosError.esMenorDeEdad) {
+        mensajeError.value = datosError.mensaje || 'Acceso restringido: Esta plataforma es exclusiva para personas mayores de 18 años.';
+        alert(`⛔ Acceso restringido:\n${mensajeError.value}`);
+      } else {
+        mensajeError.value = datosError.mensaje || 'Credenciales inválidas. Verifique su correo o realice el Registro.';
+      }
     }
   } catch (error) {
     console.error('Error de red login:', error);
@@ -490,12 +562,17 @@ const obtenerTotalCarrito = () => {
 
         <!-- CASO 2: NO HAY SESIÓN INICIADA (FORMULARIO LIMPIO) -->
         <div v-else class="bg-white/95 backdrop-blur-sm rounded-3xl p-8 shadow-xl border border-white/40 text-left">
-          <div class="mb-6">
-            <span class="bg-[#8fa15b]/20 text-[#4d5e20] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">
-              Bienvenido a la Tienda
-            </span>
-            <h2 class="text-3xl font-black text-gray-800 mt-2">Inicio de Sesión</h2>
-            <p class="text-xs text-gray-500 mt-1">Ingresa con tus credenciales registradas en la base de datos.</p>
+          <div class="mb-6 flex flex-col gap-2">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span class="bg-[#8fa15b]/20 text-[#4d5e20] text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">
+                Bienvenido a la Tienda
+              </span>
+              <span class="bg-purple-100 text-purple-900 border border-purple-200 text-[10px] font-black px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                <span>🔞</span> Solo Mayores de 18 Años
+              </span>
+            </div>
+            <h2 class="text-3xl font-black text-gray-800 mt-1">Inicio de Sesión</h2>
+            <p class="text-xs text-gray-500">Ingresa con tus credenciales registradas en la base de datos (Exclusivo +18).</p>
           </div>
           
           <div v-if="mensajeError" class="mb-5 p-3.5 bg-red-100 border border-red-300 text-red-800 rounded-2xl text-xs font-semibold flex items-center gap-2">
@@ -518,12 +595,24 @@ const obtenerTotalCarrito = () => {
             <div class="flex flex-col gap-1.5">
               <label class="font-bold text-gray-700 text-xs">Contraseña</label>
               <input 
-                v-model="contrasenia"
+                v-model="contrasenia" 
                 type="password" 
                 placeholder="Tu contraseña alfanumérica" 
                 required
                 class="bg-gray-50 text-gray-800 rounded-xl p-3 outline-none border border-gray-200 focus:border-[#6b4e8b] focus:bg-white text-sm shadow-inner" 
               />
+            </div>
+
+            <!-- BOTÓN DE RECUPERACIÓN DE CONTRASEÑA -->
+            <div class="flex justify-end -mt-1">
+              <button 
+                type="button" 
+                @click="abrirModalRecuperarClave" 
+                class="text-xs font-bold text-[#6b4e8b] hover:text-[#5a3f75] hover:underline cursor-pointer flex items-center gap-1 py-1 transition-colors"
+                title="Haga clic para restablecer o recuperar su contraseña"
+              >
+                <span>🔑</span> ¿Olvidaste tu contraseña? Recuperar aquí
+              </button>
             </div>
 
             <div class="flex flex-col gap-3 mt-2">
@@ -540,7 +629,7 @@ const obtenerTotalCarrito = () => {
                   @click="pantallaActual = 'registro'" 
                   class="font-black text-[#6b4e8b] underline cursor-pointer hover:text-[#5a3f75]"
                 >
-                  Regístrate aquí
+                  Regístrate aquí (+18)
                 </span>
               </p>
             </div>
@@ -647,6 +736,99 @@ const obtenerTotalCarrito = () => {
             </button>
             <button type="submit" class="px-5 py-2 bg-purple-900 hover:bg-purple-800 text-white rounded-xl text-xs font-bold shadow cursor-pointer">
               Ingresar al Panel 🚀
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL DE RECUPERACIÓN DE CONTRASEÑA (SOLICITUD DE USUARIO) -->
+    <div v-if="mostrarModalRecuperarClave" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+      <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-gray-100 text-left animate-fade-in">
+        <div class="flex justify-between items-center mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl">🔑</span>
+            <h3 class="text-xl font-black text-gray-800">Recuperación de Contraseña</h3>
+          </div>
+          <button @click="mostrarModalRecuperarClave = false" class="text-gray-400 hover:text-gray-600 font-bold text-lg cursor-pointer">✕</button>
+        </div>
+
+        <p class="text-xs text-gray-500 mb-4 leading-relaxed">
+          Ingresa tu correo registrado para restablecer tu contraseña y sincronizarla en la base de datos de MySQL.
+        </p>
+
+        <!-- Mensajes de Estado en Modal -->
+        <div v-if="mensajeErrorRecuperacion" class="mb-3 p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+          <span>⚠️</span>
+          <span>{{ mensajeErrorRecuperacion }}</span>
+        </div>
+        <div v-if="mensajeExitoRecuperacion" class="mb-3 p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+          <span>✅</span>
+          <span>{{ mensajeExitoRecuperacion }}</span>
+        </div>
+
+        <form @submit.prevent="ejecutarRecuperacionContrasenia" class="flex flex-col gap-3.5">
+          <div class="flex flex-col gap-1">
+            <label class="font-bold text-gray-700 text-xs">Correo Electrónico (Registrado)</label>
+            <input 
+              v-model="recuperarEmail" 
+              type="email" 
+              required 
+              placeholder="ejemplo@email.com" 
+              class="bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-xs outline-none focus:border-[#6b4e8b] focus:bg-white text-gray-800 font-semibold"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <div class="flex justify-between items-center">
+              <label class="font-bold text-gray-700 text-xs">Número de Cédula</label>
+              <span class="text-[10px] text-gray-400">(Opcional para verificación)</span>
+            </div>
+            <input 
+              v-model="recuperarCedula" 
+              type="text" 
+              placeholder="Cédula registrada (opcional)" 
+              class="bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-xs outline-none focus:border-[#6b4e8b] focus:bg-white text-gray-800 font-mono"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <label class="font-bold text-gray-700 text-xs">Nueva Contraseña</label>
+            <input 
+              v-model="nuevaContrasenia" 
+              type="password" 
+              required 
+              placeholder="Escribe tu nueva contraseña" 
+              class="bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-xs outline-none focus:border-[#6b4e8b] focus:bg-white text-gray-800 font-mono"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <label class="font-bold text-gray-700 text-xs">Confirmar Nueva Contraseña</label>
+            <input 
+              v-model="confirmarNuevaContrasenia" 
+              type="password" 
+              required 
+              placeholder="Repite tu nueva contraseña" 
+              class="bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-xs outline-none focus:border-[#6b4e8b] focus:bg-white text-gray-800 font-mono"
+            />
+          </div>
+
+          <div class="flex justify-end gap-2 mt-3 pt-2 border-t border-gray-100">
+            <button 
+              type="button" 
+              @click="mostrarModalRecuperarClave = false" 
+              class="px-4 py-2 border border-gray-200 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-50 cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button 
+              type="submit" 
+              :disabled="cargandoRecuperacion"
+              class="px-5 py-2.5 bg-[#6b4e8b] hover:bg-[#5a3f75] text-white rounded-xl text-xs font-bold shadow-md cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
+            >
+              <span v-if="cargandoRecuperacion" class="animate-spin">🔄</span>
+              <span>Restablecer Contraseña 🔄</span>
             </button>
           </div>
         </form>
